@@ -6,9 +6,9 @@ its dependencies, goes away.
 
 | | |
 |---|---|
-| Upstream commit | `9f053c49075de076d83d3e5918241e410f7e9adf` (Alpha, 02.10.2026), merged; history included |
+| Upstream commit | `3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8` (Alpha, release v1.19.33, 21.10.2026), merged; history included |
 | Changes | `adapter/parser.go` keeps only the `wireguard` and `direct` outbounds, the latter with `tls-split` (see below); `listener/parse.go` only the `socks` and `tun` inbounds; the WireGuard outbound reads the stack one packet at a time and is up before its first dial; the API keeps only what DPI Switch calls; a SOCKS listener with users takes UDP only through an association (see below) |
-| mipstack | upstream's since `9f053c49`: `961d4b1c1983` (30.09.2026) holds the UDP fix the fork took ahead (see below) |
+| mipstack | upstream's: `9a80a07eaeb9` (18.10.2026), which holds in its history the UDP fix the fork once took ahead (see below) |
 | Dependencies | all in `vendor/`: the build needs no network |
 | License | GPL-3.0, as upstream (`LICENSE`) |
 
@@ -120,7 +120,7 @@ $env:GOFLAGS = "-mod=vendor"; $env:GOPROXY = "off"
 ```
 
 The upstream tags in the pinned commit's history are here too: without them Go stamps the build
-`v0.0.0-…` instead of `v1.19.32-…`. Cutting an already-cut tree changes nothing.
+`v0.0.0-…` instead of `v1.19.33-…`. Cutting an already-cut tree changes nothing.
 
 ## Updating to a newer upstream
 
