@@ -18,6 +18,7 @@ func TestUDPPeers(t *testing.T) {
 	b := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("[2001:db8::1]:2000"))
 	u.peers.count(a, 10, 20)
 	u.peers.count(b, 30, 40)
+	u.RecordPeerMetadata(a, &C.Metadata{Host: "first.example", SniffHost: "first.example"})
 	rows := u.detailed()
 	if len(rows) != 2 {
 		t.Fatalf("rows: %d", len(rows))
@@ -27,8 +28,15 @@ func TestUDPPeers(t *testing.T) {
 	for _, r := range rows {
 		up += r.UploadTotal.Load()
 		down += r.DownloadTotal.Load()
-		if len(r.PeerID) != 73 || r.UDPAssociation != u.ID() || r.Metadata.Host != "" {
+		if len(r.PeerID) != 73 || r.UDPAssociation != u.ID() {
 			t.Fatal("bad peer metadata")
+		}
+		if r.Metadata.DstIP == a.AddrPort().Addr() {
+			if r.Metadata.Host != "first.example" {
+				t.Fatal("lost UDP domain")
+			}
+		} else if r.Metadata.Host != "" {
+			t.Fatal("domain leaked to another peer")
 		}
 		ids[r.PeerID] = true
 	}
