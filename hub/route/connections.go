@@ -24,6 +24,9 @@ func connectionRouter() http.Handler {
 func getConnections(w http.ResponseWriter, r *http.Request) {
 	if !(r.Header.Get("Upgrade") == "websocket") {
 		snapshot := statistic.DefaultManager.Snapshot()
+		if r.URL.Query().Get("udp") == "peers" {
+			snapshot = statistic.DefaultManager.DetailedSnapshot()
+		}
 		render.JSON(w, r, snapshot)
 		return
 	}
@@ -72,6 +75,10 @@ func getConnections(w http.ResponseWriter, r *http.Request) {
 
 func closeConnection(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	// Detailed peer IDs retain the association's UUID as a prefix.
+	if len(id) == 73 && id[36] == '-' {
+		id = id[:36]
+	}
 	if c := statistic.DefaultManager.Get(id); c != nil {
 		_ = c.Close()
 	}

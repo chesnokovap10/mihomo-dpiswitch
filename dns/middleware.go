@@ -8,6 +8,7 @@ import (
 	"github.com/metacubex/mihomo/common/lru"
 	"github.com/metacubex/mihomo/component/fakeip"
 	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/component/resolver/hosts"
 	C "github.com/metacubex/mihomo/constant"
 	icontext "github.com/metacubex/mihomo/context"
 	"github.com/metacubex/mihomo/log"
@@ -24,12 +25,27 @@ func withHosts(mapping *lru.LruCache[netip.Addr, string]) middleware {
 	return func(next handler) handler {
 		return func(ctx *icontext.DNSContext, r *D.Msg) (*D.Msg, error) {
 			q := r.Question[0]
+			host := strings.TrimRight(q.Name, ".")
+			var systemRecord *resolver.HostValue
+			if resolver.SystemHostsDirectOnly {
+				ips, err := hosts.LookupStaticHostStrict(host)
+				if err != nil {
+					return nil, err
+				}
+				if len(ips) > 0 {
+					// Never disclose real addresses (including HTTPS/SVCB hints)
+					// to the client, even when fake-IP filtering skips this name.
+					if q.Qtype != D.TypeA && q.Qtype != D.TypeAAAA {
+						return handleMsgWithEmptyAnswer(r), nil
+					}
+					systemRecord = &resolver.HostValue{IPs: ips}
+				}
+			}
 
 			if !isIPRequest(q) {
 				return next(ctx, r)
 			}
 
-			host := strings.TrimRight(q.Name, ".")
 			handleCName := func(resp *D.Msg, domain string) {
 				rr := &D.CNAME{}
 				rr.Hdr = D.RR_Header{Name: q.Name, Rrtype: D.TypeCNAME, Class: D.ClassINET, Ttl: 10}
@@ -37,6 +53,9 @@ func withHosts(mapping *lru.LruCache[netip.Addr, string]) middleware {
 				resp.Answer = append([]D.RR{rr}, resp.Answer...)
 			}
 			record, ok := resolver.DefaultHosts.Search(host, q.Qtype != D.TypeA && q.Qtype != D.TypeAAAA)
+			if systemRecord != nil {
+				record, ok = systemRecord, true
+			}
 			if !ok {
 				if record != nil && record.IsDomain {
 					// replace request domain

@@ -151,6 +151,7 @@ type DNS struct {
 	IPv6Timeout           uint
 	UseHosts              bool
 	UseSystemHosts        bool
+	SystemHostsDirectOnly bool
 	NameServer            []dns.NameServer
 	Fallback              []dns.NameServer
 	FallbackIPFilter      []C.IpMatcher
@@ -224,6 +225,7 @@ type RawDNS struct {
 	IPv6                         bool                                `yaml:"ipv6" json:"ipv6"`
 	IPv6Timeout                  uint                                `yaml:"ipv6-timeout" json:"ipv6-timeout"`
 	UseHosts                     bool                                `yaml:"use-hosts" json:"use-hosts"`
+	SystemHostsDirectOnly        bool                                `yaml:"system-hosts-direct-only" json:"system-hosts-direct-only"`
 	UseSystemHosts               bool                                `yaml:"use-system-hosts" json:"use-system-hosts"`
 	RespectRules                 bool                                `yaml:"respect-rules" json:"respect-rules"`
 	NameServer                   []string                            `yaml:"nameserver" json:"nameserver"`
@@ -1414,6 +1416,9 @@ func parseNameServerPolicy(nsPolicy *orderedmap.OrderedMap[string, any], adapter
 
 func parseDNS(rawCfg *RawConfig, ruleProviders map[string]P.RuleProvider) (*DNS, error) {
 	cfg := rawCfg.DNS
+	if cfg.SystemHostsDirectOnly && (!cfg.UseHosts || !cfg.UseSystemHosts) {
+		return nil, fmt.Errorf("system-hosts-direct-only requires use-hosts and use-system-hosts")
+	}
 	if cfg.Enable && len(cfg.NameServer) == 0 {
 		return nil, fmt.Errorf("if DNS configuration is turned on, NameServer cannot be empty")
 	}
@@ -1423,17 +1428,18 @@ func parseDNS(rawCfg *RawConfig, ruleProviders map[string]P.RuleProvider) (*DNS,
 	}
 
 	dnsCfg := &DNS{
-		Enable:            cfg.Enable,
-		Listen:            cfg.Listen,
-		ListenRoutingMark: cfg.ListenRoutingMark,
-		PreferH3:          cfg.PreferH3,
-		IPv6Timeout:       cfg.IPv6Timeout,
-		IPv6:              cfg.IPv6,
-		UseHosts:          cfg.UseHosts,
-		UseSystemHosts:    cfg.UseSystemHosts,
-		EnhancedMode:      cfg.EnhancedMode,
-		CacheAlgorithm:    cfg.CacheAlgorithm,
-		CacheMaxSize:      cfg.CacheMaxSize,
+		Enable:                cfg.Enable,
+		Listen:                cfg.Listen,
+		ListenRoutingMark:     cfg.ListenRoutingMark,
+		PreferH3:              cfg.PreferH3,
+		IPv6Timeout:           cfg.IPv6Timeout,
+		IPv6:                  cfg.IPv6,
+		UseHosts:              cfg.UseHosts,
+		UseSystemHosts:        cfg.UseSystemHosts,
+		SystemHostsDirectOnly: cfg.SystemHostsDirectOnly,
+		EnhancedMode:          cfg.EnhancedMode,
+		CacheAlgorithm:        cfg.CacheAlgorithm,
+		CacheMaxSize:          cfg.CacheMaxSize,
 	}
 	var err error
 	if dnsCfg.NameServer, err = parseNameServer(cfg.NameServer, cfg.RespectRules, cfg.PreferH3); err != nil {

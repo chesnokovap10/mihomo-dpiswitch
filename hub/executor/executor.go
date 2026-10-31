@@ -285,6 +285,7 @@ func updateDNS(c *config.DNS, generalIPv6 bool) {
 	resolver.DefaultHostMapper = m
 	resolver.DefaultService = s
 	resolver.UseSystemHosts = c.UseSystemHosts
+	resolver.SystemHostsDirectOnly = c.SystemHostsDirectOnly
 
 	if r.ProxyResolver.Invalid() {
 		resolver.ProxyServerHostResolver = r.ProxyResolver

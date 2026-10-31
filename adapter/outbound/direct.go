@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/hostpolicy"
 	"github.com/metacubex/mihomo/component/loopback"
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
@@ -28,6 +29,10 @@ type DirectOption struct {
 
 // DialContext implements C.ProxyAdapter
 func (d *Direct) DialContext(ctx context.Context, metadata *C.Metadata) (C.Conn, error) {
+	metadata, _, err := hostpolicy.DirectSystemHosts(metadata)
+	if err != nil {
+		return nil, err
+	}
 	if err := d.loopBack.CheckConn(metadata); err != nil {
 		return nil, err
 	}
@@ -62,6 +67,20 @@ func (d *Direct) ListenPacketContext(ctx context.Context, metadata *C.Metadata) 
 }
 
 func (d *Direct) ResolveUDP(ctx context.Context, metadata *C.Metadata) error {
+	pinned, found, err := hostpolicy.DirectSystemHosts(metadata)
+	if err != nil {
+		return err
+	}
+	if found {
+		// UDP sends to AddrPort(), so keep the name for a later retry that
+		// selects a tunnel instead. The hosts pin still fixes the direct IP.
+		pinned.Host = metadata.Host
+		if pinned.Host == "" {
+			pinned.Host = pinned.SystemHostsName
+		}
+		*metadata = *pinned
+		return nil
+	}
 	if (!metadata.Resolved() || resolver.DirectHostResolver != resolver.DefaultResolver) && metadata.Host != "" {
 		ip, err := resolveIPWithResolver(ctx, metadata.Host, d.prefer, resolver.DirectHostResolver)
 		if err != nil {

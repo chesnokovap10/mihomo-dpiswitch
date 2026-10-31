@@ -88,8 +88,9 @@ type WireGuardOption struct {
 
 	Peers []WireGuardPeerOption `proxy:"peers,omitempty"`
 
-	RemoteDnsResolve bool     `proxy:"remote-dns-resolve,omitempty"`
-	Dns              []string `proxy:"dns,omitempty"`
+	IgnoreSystemHosts bool     `proxy:"ignore-system-hosts,omitempty"`
+	RemoteDnsResolve  bool     `proxy:"remote-dns-resolve,omitempty"`
+	Dns               []string `proxy:"dns,omitempty"`
 
 	RefreshServerIPInterval int `proxy:"refresh-server-ip-interval,omitempty"`
 }
@@ -523,6 +524,7 @@ func (w *WireGuard) resolve(ctx context.Context, address M.Socksaddr) (netip.Add
 }
 
 func (w *WireGuard) init(ctx context.Context) error {
+	ctx = resolver.WithSystemHosts(ctx)
 	err := w.init0(ctx)
 	if err != nil {
 		return err
@@ -843,8 +845,19 @@ func (w *WireGuard) Close() error {
 
 func (w *WireGuard) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
 	var conn net.Conn
+	// The outer peer endpoint still resolves normally, outside the tunnel.
 	if err = w.init(ctx); err != nil {
 		return nil, err
+	}
+	if w.option.IgnoreSystemHosts {
+		ctx = resolver.WithoutSystemHosts(ctx, metadata.Host)
+		metadata = metadata.Clone()
+		if metadata.Host != "" {
+			metadata.DstIP = netip.Addr{}
+			if w.resolver == nil {
+				return nil, fmt.Errorf("ignore-system-hosts requires remote DNS for a domain")
+			}
+		}
 	}
 	if !metadata.Resolved() || w.resolver != nil {
 		r := resolver.DefaultResolver
@@ -887,6 +900,15 @@ func (w *WireGuard) ListenPacketContext(ctx context.Context, metadata *C.Metadat
 }
 
 func (w *WireGuard) ResolveUDP(ctx context.Context, metadata *C.Metadata) error {
+	if w.option.IgnoreSystemHosts {
+		ctx = resolver.WithoutSystemHosts(ctx, metadata.Host)
+		if metadata.Host != "" {
+			metadata.DstIP = netip.Addr{}
+			if w.resolver == nil {
+				return fmt.Errorf("ignore-system-hosts requires remote DNS for a domain")
+			}
+		}
+	}
 	if (!metadata.Resolved() || w.resolver != nil) && metadata.Host != "" {
 		r := resolver.DefaultResolver
 		if w.resolver != nil {

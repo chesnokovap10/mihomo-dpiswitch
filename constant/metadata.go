@@ -217,6 +217,11 @@ type Metadata struct {
 	RawDstAddr net.Addr `json:"-"`
 	// Only domain rule
 	SniffHost string `json:"sniffHost"`
+	// A per-flow hosts pin survives sniffing, Pure(), retries and group changes.
+	SystemHostsName       string       `json:"-"`
+	SystemHostsLookupName string       `json:"-"`
+	SystemHostsIPs        []netip.Addr `json:"-"`
+	SystemHostsError      string       `json:"-"`
 }
 
 func (m *Metadata) RemoteAddress() string {
@@ -278,8 +283,11 @@ func (m *Metadata) RuleHost() string {
 // Pure is used to solve unexpected behavior
 // when dialing proxy connection in DNSMapping mode.
 func (m *Metadata) Pure() *Metadata {
-	if (m.DNSMode == DNSMapping || m.DNSMode == DNSHosts) && m.DstIP.IsValid() {
+	if (m.DNSMode == DNSMapping || m.DNSMode == DNSHosts) && m.DstIP.IsValid() && m.SystemHostsName == "" {
 		copyM := *m
+		if copyM.SystemHostsLookupName == "" {
+			copyM.SystemHostsLookupName = m.Host
+		}
 		copyM.Host = ""
 		return &copyM
 	}

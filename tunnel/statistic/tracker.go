@@ -22,15 +22,18 @@ type Tracker interface {
 }
 
 type TrackerInfo struct {
-	UUID          uuid.UUID    `json:"id"`
-	Metadata      *C.Metadata  `json:"metadata"`
-	UploadTotal   atomic.Int64 `json:"upload"`
-	DownloadTotal atomic.Int64 `json:"download"`
-	Start         time.Time    `json:"start"`
-	Chain         C.Chain      `json:"chains"`
-	ProviderChain C.Chain      `json:"providerChains"`
-	Rule          string       `json:"rule"`
-	RulePayload   string       `json:"rulePayload"`
+	PeerID         string       `json:"peerID,omitempty"`
+	UDPAssociation string       `json:"udpAssociation,omitempty"`
+	UDPOverflow    bool         `json:"udpOverflow,omitempty"`
+	UUID           uuid.UUID    `json:"id"`
+	Metadata       *C.Metadata  `json:"metadata"`
+	UploadTotal    atomic.Int64 `json:"upload"`
+	DownloadTotal  atomic.Int64 `json:"download"`
+	Start          time.Time    `json:"start"`
+	Chain          C.Chain      `json:"chains"`
+	ProviderChain  C.Chain      `json:"providerChains"`
+	Rule           string       `json:"rule"`
+	RulePayload    string       `json:"rulePayload"`
 }
 
 type tcpTracker struct {
@@ -159,6 +162,7 @@ type udpTracker struct {
 	manager *Manager
 
 	pushToManager bool `json:"-"`
+	peers         udpPeers
 }
 
 func (ut *udpTracker) ID() string {
@@ -176,6 +180,7 @@ func (ut *udpTracker) ReadFrom(b []byte) (int, net.Addr, error) {
 		ut.manager.PushDownloaded(download)
 	}
 	ut.DownloadTotal.Add(download)
+	ut.peers.count(addr, 0, download)
 	return n, addr, err
 }
 
@@ -186,6 +191,7 @@ func (ut *udpTracker) WaitReadFrom() (data []byte, put func(), addr net.Addr, er
 		ut.manager.PushDownloaded(download)
 	}
 	ut.DownloadTotal.Add(download)
+	ut.peers.count(addr, 0, download)
 	return
 }
 
@@ -196,10 +202,12 @@ func (ut *udpTracker) WriteTo(b []byte, addr net.Addr) (int, error) {
 		ut.manager.PushUploaded(upload)
 	}
 	ut.UploadTotal.Add(upload)
+	ut.peers.count(addr, upload, 0)
 	return n, err
 }
 
 func (ut *udpTracker) Close() error {
+	ut.peers.close()
 	ut.manager.Leave(ut)
 	return ut.PacketConn.Close()
 }

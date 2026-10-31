@@ -23,6 +23,7 @@ func init() {
 	}
 
 	go DefaultManager.handle()
+	udpPeerClock.Store(time.Now().Unix())
 }
 
 type Manager struct {
@@ -81,9 +82,19 @@ func (m *Manager) Memory() uint64 {
 	return m.memory
 }
 
-func (m *Manager) Snapshot() *Snapshot {
+func (m *Manager) Snapshot() *Snapshot { return m.snapshot(false) }
+
+func (m *Manager) DetailedSnapshot() *Snapshot { return m.snapshot(true) }
+
+func (m *Manager) snapshot(detailed bool) *Snapshot {
 	var connections []*TrackerInfo
 	m.Range(func(c Tracker) bool {
+		if detailed {
+			if u, ok := c.(*udpTracker); ok {
+				connections = append(connections, u.detailed()...)
+				return true
+			}
+		}
 		connections = append(connections, c.Info())
 		return true
 	})
@@ -116,6 +127,13 @@ func (m *Manager) handle() {
 	ticker := time.NewTicker(time.Second)
 
 	for range ticker.C {
+		udpPeerClock.Store(time.Now().Unix())
+		m.Range(func(c Tracker) bool {
+			if u, ok := c.(*udpTracker); ok {
+				u.peers.expire()
+			}
+			return true
+		})
 		m.uploadBlip.Store(m.uploadTemp.Swap(0))
 		m.downloadBlip.Store(m.downloadTemp.Swap(0))
 	}

@@ -81,6 +81,7 @@ func (s *packetSender) processPacket(pc C.PacketConn, packet C.PacketAdapter) {
 		metadata = metadata.Clone() // don't modify PacketAdapter's metadata
 
 		_ = preHandleMetadata(metadata) // error was pre-checked
+		peerMetadata := metadata
 		metadata = metadata.Pure()
 		if metadata.Host != "" {
 			// TODO: ResolveUDP may take a long time to block the Process loop
@@ -97,6 +98,11 @@ func (s *packetSender) processPacket(pc C.PacketConn, packet C.PacketAdapter) {
 		}
 		s.AddMapping(originMetadata, metadata)
 		addr = metadata.UDPAddr()
+		if recorder, ok := pc.(interface {
+			RecordPeerMetadata(*net.UDPAddr, *C.Metadata)
+		}); ok {
+			recorder.RecordPeerMetadata(addr, peerMetadata)
+		}
 	}
 	_ = handleUDPToRemote(packet, pc, addr)
 }

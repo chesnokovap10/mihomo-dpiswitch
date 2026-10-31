@@ -57,7 +57,7 @@ type Resolver interface {
 
 // LookupIPv4WithResolver same as LookupIPv4, but with a resolver
 func LookupIPv4WithResolver(ctx context.Context, host string, r Resolver) ([]netip.Addr, error) {
-	if node, ok := DefaultHosts.Search(host, false); ok {
+	if node, ok := DefaultHosts.search(host, false, !systemHostsIgnored(ctx, host)); ok {
 		if addrs := utils.Filter(node.IPs, func(ip netip.Addr) bool {
 			return ip.Is4()
 		}); len(addrs) > 0 {
@@ -78,6 +78,9 @@ func LookupIPv4WithResolver(ctx context.Context, host string, r Resolver) ([]net
 		return r.LookupIPv4(ctx, host)
 	}
 
+	if systemHostsIgnored(ctx, host) {
+		return nil, ErrIPNotFound
+	}
 	return SystemResolver.LookupIPv4(ctx, host)
 }
 
@@ -108,7 +111,7 @@ func LookupIPv6WithResolver(ctx context.Context, host string, r Resolver) ([]net
 		return nil, ErrIPv6Disabled
 	}
 
-	if node, ok := DefaultHosts.Search(host, false); ok {
+	if node, ok := DefaultHosts.search(host, false, !systemHostsIgnored(ctx, host)); ok {
 		if addrs := utils.Filter(node.IPs, func(ip netip.Addr) bool {
 			return ip.Is6()
 		}); len(addrs) > 0 {
@@ -128,6 +131,9 @@ func LookupIPv6WithResolver(ctx context.Context, host string, r Resolver) ([]net
 		return r.LookupIPv6(ctx, host)
 	}
 
+	if systemHostsIgnored(ctx, host) {
+		return nil, ErrIPNotFound
+	}
 	return SystemResolver.LookupIPv6(ctx, host)
 }
 
@@ -153,7 +159,7 @@ func ResolveIPv6(ctx context.Context, host string) (netip.Addr, error) {
 
 // LookupIPWithResolver same as LookupIP, but with a resolver
 func LookupIPWithResolver(ctx context.Context, host string, r Resolver) ([]netip.Addr, error) {
-	if node, ok := DefaultHosts.Search(host, false); ok {
+	if node, ok := DefaultHosts.search(host, false, !systemHostsIgnored(ctx, host)); ok {
 		return node.IPs, nil
 	}
 
@@ -171,6 +177,9 @@ func LookupIPWithResolver(ctx context.Context, host string, r Resolver) ([]netip
 		return []netip.Addr{ip}, nil
 	}
 
+	if systemHostsIgnored(ctx, host) {
+		return nil, ErrIPNotFound
+	}
 	return SystemResolver.LookupIP(ctx, host)
 }
 

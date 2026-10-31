@@ -16,6 +16,8 @@ import (
 var (
 	DisableSystemHosts, _ = strconv.ParseBool(os.Getenv("DISABLE_SYSTEM_HOSTS"))
 	UseSystemHosts        bool
+	// SystemHostsDirectOnly defers system hosts to the actual direct outbound.
+	SystemHostsDirectOnly bool
 )
 
 type Hosts struct {
@@ -30,6 +32,16 @@ func NewHosts(hosts *trie.DomainTrie[HostValue]) Hosts {
 
 // Return the search result and whether to match the parameter `isDomain`
 func (h *Hosts) Search(domain string, isDomain bool) (*HostValue, bool) {
+	return h.search(domain, isDomain, true)
+}
+
+// SearchForRouting must not let a system hosts address select a different
+// route before the outbound has been chosen. Configured YAML hosts stay intact.
+func (h *Hosts) SearchForRouting(domain string, isDomain bool) (*HostValue, bool) {
+	return h.search(domain, isDomain, !SystemHostsDirectOnly)
+}
+
+func (h *Hosts) search(domain string, isDomain bool, system bool) (*HostValue, bool) {
 	if value := h.DomainTrie.Search(domain); value != nil {
 		hostValue := value.Data()
 		for {
@@ -50,7 +62,7 @@ func (h *Hosts) Search(domain string, isDomain bool) (*HostValue, bool) {
 		return &hostValue, false
 	}
 
-	if !isDomain && !DisableSystemHosts && UseSystemHosts {
+	if system && !isDomain && !DisableSystemHosts && UseSystemHosts {
 		addr, _ := hosts.LookupStaticHost(domain)
 		if hostValue, err := NewHostValue(addr); err == nil {
 			return &hostValue, true
