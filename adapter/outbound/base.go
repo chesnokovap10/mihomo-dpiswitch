@@ -415,3 +415,16 @@ func NewAutoCloseProxyAdapter(adapter ProxyAdapter) ProxyAdapter {
 	runtime.SetFinalizer(proxy, (*autoCloseProxyAdapter).Close)
 	return proxy
 }
+
+// ReconnectTransport reaches the concrete outbound through its lifetime wrapper.
+func ReconnectTransport(adapter C.ProxyAdapter) bool {
+	if wrapper, ok := adapter.(*autoCloseProxyAdapter); ok {
+		return ReconnectTransport(wrapper.ProxyAdapter)
+	}
+	transport, ok := adapter.(interface{ Reconnect() })
+	if !ok {
+		return false
+	}
+	transport.Reconnect()
+	return true
+}

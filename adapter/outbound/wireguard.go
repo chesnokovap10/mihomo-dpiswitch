@@ -934,3 +934,6 @@ func (w *WireGuard) ProxyInfo() C.ProxyInfo {
 func (w *WireGuard) IsL3Protocol(metadata *C.Metadata) bool {
 	return true
 }
+
+// Reconnect refreshes only this outbound's UDP transport.
+func (w *WireGuard) Reconnect() { w.bind.ResetTransport() }

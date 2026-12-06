@@ -47,6 +47,18 @@ names, including the unnamed TLS control and QUIC. This is required because a
 probe may otherwise send an IP literal that the core cannot associate with the
 name before connecting.
 
+## Independent WireGuard transport recovery
+
+The authenticated API accepts `POST /proxies/{name}/reconnect` for WireGuard
+outbounds. It closes only that outbound's UDP socket; the receive loop opens a
+fresh socket. The WireGuard device, its IP stack and other outbounds stay alive.
+The lifetime wrapper forwards recovery to the concrete outbound. Unsupported
+adapters return HTTP 400. The caller decides when recovery is needed; the core
+does not restart itself when a remote peer is unavailable.
+
+`go test -mod=vendor github.com/metacubex/sing-wireguard` verifies that recovery
+replaces the selected socket and leaves a second transport untouched.
+
 ## UDP through WireGuard and ICMP errors
 
 The WireGuard outbound runs on mihomo's own `mips` IP stack. Up to 26.09.2026 `mipstack` handed an

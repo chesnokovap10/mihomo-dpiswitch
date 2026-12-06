@@ -226,3 +226,14 @@ func setSocketBuffers(udpConn any) {
 		_ = c.SetWriteBuffer(socketBufferSize)
 	}
 }
+
+// ResetTransport closes only this outbound's UDP socket. The receive loop
+// opens a fresh socket; the WireGuard device and other outbounds stay alive.
+func (c *ClientBind) ResetTransport() {
+	c.connAccess.Lock()
+	defer c.connAccess.Unlock()
+	if c.conn != nil {
+		_ = c.conn.Close()
+		c.conn = nil
+	}
+}
