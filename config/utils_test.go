@@ -134,7 +134,15 @@ func TestValidateDialerProxies(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.testName, func(t *testing.T) {
+			// Exercise parseProxies end to end using a supported outbound.
+			// WireGuard starts on first dial, so these fixtures need no running peers.
 			config := RawConfig{Proxy: testCase.proxy}
+			for _, mapping := range config.Proxy {
+				mapping["type"] = "wireguard"
+				mapping["ip"] = "192.0.2.1"
+				mapping["private-key"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+				mapping["public-key"] = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+			}
 			// repeat so that different map iteration orders are covered
 			for i := 0; i < 20; i++ {
 				_, _, err := parseProxies(&config)
@@ -146,4 +154,12 @@ func TestValidateDialerProxies(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRejectSOCKS5Outbound(t *testing.T) {
+	cfg := RawConfig{Proxy: []map[string]any{
+		{"name": "socks", "type": "socks5", "server": "127.0.0.1", "port": 1080},
+	}}
+	_, _, err := parseProxies(&cfg)
+	assert.EqualError(t, err, "proxy 0: unsupport proxy type: socks5")
 }

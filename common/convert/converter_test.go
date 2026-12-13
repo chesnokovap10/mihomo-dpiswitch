@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/metacubex/mihomo/adapter"
+	"github.com/metacubex/mihomo/adapter/outbound"
 	. "github.com/metacubex/mihomo/common/convert"
+	"github.com/metacubex/mihomo/common/structure"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -37,8 +39,7 @@ func TestConvertsV2Ray_normal(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, expected, proxies)
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2Ray_hysteria2AuthUserinfo(t *testing.T) {
@@ -59,8 +60,7 @@ func TestConvertsV2Ray_hysteria2AuthUserinfo(t *testing.T) {
 				return
 			}
 			assert.Equal(t, tc.auth, proxies[0]["password"])
-			_, err = adapter.ParseProxy(proxies[0])
-			assert.NoError(t, err)
+			checkConvertedProxy(t, proxies[0])
 		})
 	}
 }
@@ -73,8 +73,7 @@ func TestConvertsV2Ray_hysteria2PortHopping(t *testing.T) {
 	assert.Equal(t, "443", proxies[0]["port"])
 	assert.Equal(t, "443,5000-6000", proxies[0]["ports"])
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2Ray_hysteria2PortHoppingIPv6(t *testing.T) {
@@ -91,8 +90,7 @@ func TestConvertsV2Ray_hysteria2PortHoppingIPv6(t *testing.T) {
 		assert.Equal(t, tc.port, proxies[0]["port"])
 		assert.Equal(t, tc.ports, proxies[0]["ports"])
 
-		_, err = adapter.ParseProxy(proxies[0])
-		assert.NoError(t, err)
+		checkConvertedProxy(t, proxies[0])
 	}
 }
 
@@ -111,8 +109,7 @@ func TestConvertsV2Ray_hysteria2RealmScheme(t *testing.T) {
 		"stun-servers": []string{"stun1:3478", "stun2:3478"},
 	}, p["realm-opts"])
 
-	_, err = adapter.ParseProxy(p)
-	assert.NoError(t, err)
+	checkConvertedProxy(t, p)
 }
 
 func TestConvertsV2RayMieru(t *testing.T) {
@@ -178,8 +175,7 @@ func TestConvertsV2RayMieru(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, expected, proxies)
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2RayMieruMinimal(t *testing.T) {
@@ -203,8 +199,7 @@ func TestConvertsV2RayMieruMinimal(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, expected, proxies)
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2RayMieruFragment(t *testing.T) {
@@ -216,8 +211,7 @@ func TestConvertsV2RayMieruFragment(t *testing.T) {
 	assert.Len(t, proxies, 1)
 	assert.Equal(t, "myproxy:443/TCP", proxies[0]["name"])
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2RayVlessRealityVisionTCPWithoutHeaderType(t *testing.T) {
@@ -234,8 +228,7 @@ func TestConvertsV2RayVlessRealityVisionTCPWithoutHeaderType(t *testing.T) {
 	assert.NotContains(t, proxies[0], "http-opts")
 	assert.NotContains(t, proxies[0], "h2-opts")
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2RayRealityMLKEM768(t *testing.T) {
@@ -275,8 +268,7 @@ func TestConvertsV2RayRealityMLKEM768(t *testing.T) {
 						}
 						assert.Equal(t, expected, proxies[0]["reality-opts"])
 					}
-					_, err = adapter.ParseProxy(proxies[0])
-					assert.NoError(t, err)
+					checkConvertedProxy(t, proxies[0])
 				}
 			})
 		}
@@ -300,8 +292,7 @@ func TestConvertsV2RayVlessTCPHTTPHeaderType(t *testing.T) {
 	}, proxies[0]["http-opts"])
 	assert.NotContains(t, proxies[0], "h2-opts")
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 func TestConvertsV2RayVlessHTTPTransportUsesH2Opts(t *testing.T) {
@@ -318,8 +309,7 @@ func TestConvertsV2RayVlessHTTPTransportUsesH2Opts(t *testing.T) {
 	}, proxies[0]["h2-opts"])
 	assert.NotContains(t, proxies[0], "http-opts")
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 // Regression test for MetaCubeX/mihomo#2738: the legacy v2rayN-style
@@ -343,8 +333,7 @@ func TestConvertsV2RayVmessBase64H2Transport(t *testing.T) {
 	}, proxies[0]["h2-opts"])
 	assert.NotContains(t, proxies[0], "http-opts")
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 // `net: http` with `type != "http"` is remapped to h2 transport
@@ -369,8 +358,7 @@ func TestConvertsV2RayVmessBase64HTTPRemappedToH2Transport(t *testing.T) {
 	}, proxies[0]["h2-opts"])
 	assert.NotContains(t, proxies[0], "http-opts")
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
 }
 
 // httpupgrade is a ws-opts mode of the ws transport, not a network of its
@@ -403,8 +391,7 @@ func TestConvertsV2RayVlessHTTPUpgrade(t *testing.T) {
 			}
 			assert.NotContains(t, wsOpts, "max-early-data")
 
-			_, err = adapter.ParseProxy(proxies[0])
-			assert.NoError(t, err)
+			checkConvertedProxy(t, proxies[0])
 		})
 	}
 }
@@ -451,8 +438,7 @@ func TestConvertsV2RayVmessBase64HTTPUpgrade(t *testing.T) {
 			}
 			assert.NotContains(t, wsOpts, "max-early-data")
 
-			_, err = adapter.ParseProxy(proxies[0])
-			assert.NoError(t, err)
+			checkConvertedProxy(t, proxies[0])
 		})
 	}
 }
@@ -468,6 +454,42 @@ func TestConvertsV2RayTrojanHTTPUpgrade(t *testing.T) {
 	assert.Equal(t, true, wsOpts["v2ray-http-upgrade"])
 	assert.Equal(t, "/up", wsOpts["path"])
 
-	_, err = adapter.ParseProxy(proxies[0])
-	assert.NoError(t, err)
+	checkConvertedProxy(t, proxies[0])
+}
+
+// DPI Switch removes these outbounds from ParseProxy. Keep checking that the
+// converted options actually construct each upstream adapter in tests only.
+func checkConvertedProxy(t *testing.T, mapping map[string]any) {
+	t.Helper()
+	kind, _ := mapping["type"].(string)
+	_, err := adapter.ParseProxy(mapping)
+	assert.EqualError(t, err, "unsupport proxy type: "+kind)
+	switch kind {
+	case "hysteria2":
+		checkAdapter(t, mapping, outbound.NewHysteria2)
+	case "mieru":
+		checkAdapter(t, mapping, outbound.NewMieru)
+	case "trojan":
+		checkAdapter(t, mapping, outbound.NewTrojan)
+	case "vless":
+		checkAdapter(t, mapping, outbound.NewVless)
+	case "vmess":
+		checkAdapter(t, mapping, outbound.NewVmess)
+	default:
+		t.Fatalf("unexpected converted proxy type %q", kind)
+	}
+}
+
+func checkAdapter[T any, P outbound.ProxyAdapter](t *testing.T, mapping map[string]any, newAdapter func(T) (P, error)) {
+	t.Helper()
+	var option T
+	decoder := structure.NewDecoder(structure.Option{TagName: "proxy", WeaklyTypedInput: true, KeyReplacer: structure.DefaultKeyReplacer})
+	if err := decoder.Decode(mapping, &option); err != nil {
+		t.Fatal(err)
+	}
+	proxy, err := newAdapter(option)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = proxy.Close()
 }
