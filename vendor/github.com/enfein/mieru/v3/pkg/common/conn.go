@@ -19,8 +19,16 @@ import (
 	"context"
 	"io"
 	"net"
+	"sync"
 	"time"
 )
+
+// NewWriteTimeoutConn wraps conn to limit each write to timeout without imposing
+// an idle or lifetime limit on the connection. Each write resets the underlying
+// connection's write deadline.
+func NewWriteTimeoutConn(conn net.Conn, timeout time.Duration) net.Conn {
+	return &writeTimeoutConn{Conn: conn, timeout: timeout}
+}
 
 type writeTimeoutConn struct {
 	net.Conn
@@ -34,16 +42,78 @@ func (c *writeTimeoutConn) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
-// NewWriteTimeoutConn wraps conn to limit each write to timeout without imposing
-// an idle or lifetime limit on the connection. Each write resets the underlying
-// connection's write deadline.
-func NewWriteTimeoutConn(conn net.Conn, timeout time.Duration) net.Conn {
-	return &writeTimeoutConn{Conn: conn, timeout: timeout}
+func NewIdleTrackingConn(conn net.Conn) *IdleTrackingConn {
+	c := &IdleTrackingConn{Conn: conn}
+	c.lastActivity = c.clock.Now()
+	return c
+}
+
+// IdleTrackingConn tracks transport activity and bytes transferred. It can
+// close the connection when it is idle.
+type IdleTrackingConn struct {
+	net.Conn
+	mu           sync.Mutex
+	clock        Clock
+	lastActivity time.Time
+	readBytes    int64
+	writtenBytes int64
+}
+
+func (c *IdleTrackingConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.recordRead(n)
+	return n, err
+}
+
+func (c *IdleTrackingConn) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	c.recordWrite(n)
+	return n, err
+}
+
+// ByteCounts returns the bytes read from and written to the connection.
+func (c *IdleTrackingConn) ByteCounts() (read, written int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.readBytes, c.writtenBytes
+}
+
+// CloseIfIdle closes the connection if there is no read or write within
+// the timeout period. Returns true if the connection is closed by this call.
+func (c *IdleTrackingConn) CloseIfIdle(timeout time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if timeout <= 0 || c.clock.Now().Sub(c.lastActivity) < timeout {
+		return false
+	}
+	c.Conn.Close()
+	return true
+}
+
+func (c *IdleTrackingConn) recordRead(n int) {
+	if n > 0 {
+		c.mu.Lock()
+		c.readBytes += int64(n)
+		c.lastActivity = c.clock.Now()
+		c.mu.Unlock()
+	}
+}
+
+func (c *IdleTrackingConn) recordWrite(n int) {
+	if n > 0 {
+		c.mu.Lock()
+		c.writtenBytes += int64(n)
+		c.lastActivity = c.clock.Now()
+		c.mu.Unlock()
+	}
 }
 
 type SetReadDeadlineInterface interface {
 	SetReadDeadline(t time.Time) error
 }
+
+// net.Conn implements SetReadDeadlineInterface.
+var _ SetReadDeadlineInterface = net.Conn(nil)
 
 // SetReadTimeout set read deadline.
 // It cancels the deadline if the timeout is 0 or negative.

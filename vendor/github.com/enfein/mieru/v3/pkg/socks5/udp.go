@@ -85,12 +85,13 @@ func RunUDPAssociateLoop(udpConn *net.UDPConn, conn *apicommon.PacketOverStreamT
 	// Packets from mieru proxy server -> socks5 proxy client.
 	go func() {
 		defer wg.Done()
-		buf := make([]byte, 1<<16)
+		buf := make([]byte, constant.Socks5MaxUDPHeaderLen+(1<<16))
+		payload := buf[constant.Socks5MaxUDPHeaderLen:]
 		var n int
 		var addr *net.UDPAddr
 		var err error
 		for {
-			n, addr, err = udpConn.ReadFromUDP(buf)
+			n, addr, err = udpConn.ReadFromUDP(payload)
 			if err != nil {
 				// This is typically due to close of UDP listener.
 				// Don't contribute to UDPAssociateErrors.
@@ -110,7 +111,10 @@ func RunUDPAssociateLoop(udpConn *net.UDPConn, conn *apicommon.PacketOverStreamT
 				header = udpAddrToHeader(addr)
 				addrMap.Store(addr.String(), header)
 			}
-			_, err = conn.Write(append(append([]byte(nil), header...), buf[:n]...))
+			// Cached headers remain independently owned and immutable.
+			start := constant.Socks5MaxUDPHeaderLen - len(header)
+			copy(buf[start:constant.Socks5MaxUDPHeaderLen], header)
+			_, err = conn.Write(buf[start : constant.Socks5MaxUDPHeaderLen+n])
 			if err != nil {
 				log.Debugf("UDP associate %v Write() to proxy client failed: %v", udpConn.LocalAddr(), err)
 				if udpErr.Load() == nil {

@@ -6,10 +6,10 @@ its dependencies, goes away.
 
 | | |
 |---|---|
-| Upstream commit | `3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8` (Alpha, release v1.19.33, 21.10.2026), merged; history included |
+| Upstream commit | `af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0` (Alpha and v1.19.35, 11 December 2026 UTC), merged with history |
 | Changes | `adapter/parser.go` keeps only the `wireguard` and `direct` outbounds, the latter with `tls-split` (see below); `listener/parse.go` only the `socks` and `tun` inbounds; the WireGuard outbound reads the stack one packet at a time and is up before its first dial; the API keeps only what DPI Switch calls; a SOCKS listener with users takes UDP only through an association (see below) |
 | mipstack | upstream's: `9a80a07eaeb9` (18.10.2026), which holds in its history the UDP fix the fork once took ahead (see below) |
-| Dependencies | all in `vendor/`: the build needs no network |
+| Dependencies | All in `vendor/`, including the local sing-wireguard transport recovery patch and test |
 | License | GPL-3.0, as upstream (`LICENSE`) |
 
 ## Build
@@ -157,17 +157,18 @@ $env:GOFLAGS = "-mod=vendor"; $env:GOPROXY = "off"
 .\tools\build-mihomo.ps1
 ```
 
-The upstream tags in the pinned commit's history are here too: without them Go stamps the build
-`v0.0.0-…` instead of `v1.19.33-…`. Cutting an already-cut tree changes nothing.
-
 ## Updating to a newer upstream
 
-```powershell
-git remote add upstream https://github.com/MetaCubeX/mihomo.git
-git fetch upstream
-git rebase <new commit>        # the cut commit replays onto it
-go mod vendor
-```
+Merge the upstream commit into the fork to preserve both histories.
+Compare the fork changes against the old and new upstream bases, especially
+the parsers, DNS and hosts policy, UDP accounting and API restrictions.
 
-The cut and the fix replay onto it. Then commit and build, and test the core in DPI Switch before
-moving its pinned commit.
+Regenerate `vendor/` in a separate directory with `go mod vendor -o` and
+compare it with the tracked tree. Regeneration alone drops the local
+`ClientBind.ResetTransport` method and `recovery_test.go` from
+`github.com/metacubex/sing-wireguard`. Reapply both changes from `559408ce`
+to the new dependency, resolving any upstream changes in the binding.
+Keep the embedded Wintun DLLs for all four architectures.
+
+Run the sing-wireguard test above, the fork tests and the DPI Switch
+routing checks on the new binary before changing the pinned commit.
