@@ -404,6 +404,7 @@ func NewWireGuard(option WireGuardOption) (*WireGuard, error) {
 	if outbound.bind == nil {
 		return nil, E.New("failed to create wireguard client bind")
 	}
+	outbound.bind.RouteResume = dialer.RouteResume
 
 	var err error
 	outbound.localPrefixes, err = option.Prefixes()
@@ -846,6 +847,9 @@ func (w *WireGuard) Close() error {
 func (w *WireGuard) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
 	var conn net.Conn
 	// The outer peer endpoint still resolves normally, outside the tunnel.
+	if dialer.RouteResume() != nil {
+		return nil, dialer.ErrNoRoute
+	}
 	if err = w.init(ctx); err != nil {
 		return nil, err
 	}
@@ -882,6 +886,9 @@ func (w *WireGuard) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.
 
 func (w *WireGuard) ListenPacketContext(ctx context.Context, metadata *C.Metadata) (_ C.PacketConn, err error) {
 	var pc net.PacketConn
+	if dialer.RouteResume() != nil {
+		return nil, dialer.ErrNoRoute
+	}
 	if err = w.init(ctx); err != nil {
 		return nil, err
 	}

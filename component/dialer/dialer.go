@@ -108,6 +108,9 @@ func listenConfig(network, address string, rAddrPort netip.AddrPort, opt option)
 		}
 		if opt.interfaceName == "" {
 			if finder := DefaultInterfaceFinder.Load(); finder != nil {
+				if RouteResume() != nil && needsUplink(rAddrPort.Addr()) && !listenAddressIsLoopback(address) {
+					return nil, "", ErrNoRoute
+				}
 				opt.interfaceName = finder.FindInterfaceName(rAddrPort.Addr().Unmap())
 			}
 		}
@@ -165,6 +168,9 @@ func dialContext(ctx context.Context, network string, destination netip.Addr, po
 		}
 		if opt.interfaceName == "" {
 			if finder := DefaultInterfaceFinder.Load(); finder != nil {
+				if RouteResume() != nil && needsUplink(destination) {
+					return nil, ErrNoRoute
+				}
 				opt.interfaceName = finder.FindInterfaceName(destination)
 			}
 		}

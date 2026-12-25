@@ -64,7 +64,15 @@ func (m *networkUpdateMonitor) Close() error {
 }
 
 func (m *defaultInterfaceMonitor) checkUpdate() error {
-	rows, err := winipcfg.GetIPForwardTable2(windows.AF_INET)
+	// Losing IPv4 alone must not suspend an IPv6-only uplink.
+	if err := m.checkFamily(windows.AF_INET); err != ErrNoRoute {
+		return err
+	}
+	return m.checkFamily(windows.AF_INET6)
+}
+
+func (m *defaultInterfaceMonitor) checkFamily(family winipcfg.AddressFamily) error {
+	rows, err := winipcfg.GetIPForwardTable2(family)
 	if err != nil {
 		return err
 	}
@@ -91,7 +99,7 @@ func (m *defaultInterfaceMonitor) checkUpdate() error {
 			continue
 		}
 
-		iface, err := row.InterfaceLUID.IPInterface(windows.AF_INET)
+		iface, err := row.InterfaceLUID.IPInterface(family)
 		if err != nil {
 			continue
 		}

@@ -55,7 +55,7 @@ type Listener struct {
 	autoRedirect            tun.AutoRedirect
 	autoRedirectOutputMark  int32
 
-	cDialerInterfaceFinder dialer.InterfaceFinder
+	cDialerInterfaceFinder *cDialerInterfaceFinder
 
 	ruleUpdateCallbackCloser io.Closer
 	ruleUpdateMutex          sync.Mutex
@@ -364,6 +364,7 @@ func New(options LC.Tun, tunnel C.Tunnel, additions ...inbound.Addition) (l *Lis
 			return
 		}
 		l.defaultInterfaceMonitor = defaultInterfaceMonitor
+		routes := new(dialer.RouteMonitor)
 		defaultInterfaceMonitor.RegisterCallback(func(defaultInterface *control.Interface, event int) {
 			if defaultInterface != nil {
 				log.Warnln("[TUN] default interface changed by monitor, => %s", defaultInterface.Name)
@@ -371,6 +372,7 @@ func New(options LC.Tun, tunnel C.Tunnel, additions ...inbound.Addition) (l *Lis
 				log.Errorln("[TUN] default interface lost by monitor")
 			}
 			iface.FlushCache()
+			routes.SetOffline(defaultInterface == nil)
 			resolver.ResetConnection() // reset resolver's connection after default interface changed
 		})
 		err = defaultInterfaceMonitor.Start()
@@ -381,6 +383,7 @@ func New(options LC.Tun, tunnel C.Tunnel, additions ...inbound.Addition) (l *Lis
 
 		if options.AutoDetectInterface {
 			l.cDialerInterfaceFinder = &cDialerInterfaceFinder{
+				RouteMonitor:            routes,
 				tunName:                 tunName,
 				defaultInterfaceMonitor: defaultInterfaceMonitor,
 			}
@@ -613,6 +616,7 @@ func (l *Listener) OnReload() {
 }
 
 type cDialerInterfaceFinder struct {
+	*dialer.RouteMonitor
 	tunName                 string
 	defaultInterfaceMonitor tun.DefaultInterfaceMonitor
 }
@@ -683,6 +687,7 @@ func (l *Listener) Close() error {
 	}
 	if l.cDialerInterfaceFinder != nil {
 		dialer.DefaultInterfaceFinder.CompareAndSwap(l.cDialerInterfaceFinder, nil)
+		l.cDialerInterfaceFinder.SetOffline(false)
 	}
 	return common.Close(
 		l.ruleUpdateCallbackCloser,

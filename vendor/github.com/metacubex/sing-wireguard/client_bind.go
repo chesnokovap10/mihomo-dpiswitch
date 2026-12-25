@@ -18,6 +18,8 @@ import (
 var _ conn.Bind = (*ClientBind)(nil)
 
 type ClientBind struct {
+	// Set before Open. A non-nil channel signals a missing default route.
+	RouteResume         func() <-chan struct{}
 	ctx                 context.Context
 	bindCtx             context.Context
 	bindDone            context.CancelFunc
@@ -86,6 +88,18 @@ func (c *ClientBind) Open(port uint16) (fns []conn.ReceiveFunc, actualPort uint1
 }
 
 func (c *ClientBind) receive(packets [][]byte, sizes []int, eps []conn.Endpoint) (count int, err error) {
+	// Never wait under connAccess: Close and ResetTransport need it too.
+	for c.RouteResume != nil {
+		wake := c.RouteResume()
+		if wake == nil {
+			break
+		}
+		select {
+		case <-c.bindCtx.Done():
+			return 0, net.ErrClosed
+		case <-wake:
+		}
+	}
 	udpConn, err := c.connect()
 	if err != nil {
 		if c.closed.Load() {
@@ -93,8 +107,6 @@ func (c *ClientBind) receive(packets [][]byte, sizes []int, eps []conn.Endpoint)
 		}
 		c.errorHandler.NewError(context.Background(), E.Cause(err, "connect to server"))
 		err = nil
-		//c.pauseManager.WaitActive()
-		//time.Sleep(time.Second)
 		return
 	}
 	n, addr, err := udpConn.ReadFrom(packets[0])
@@ -137,10 +149,14 @@ func (c *ClientBind) SetMark(mark uint32) error {
 }
 
 func (c *ClientBind) Send(bufs [][]byte, ep conn.Endpoint) error {
+	// UDP has no delivery guarantee. Do not block device workers or replay
+	// queued handshakes on a different network. Retire the old socket.
+	if c.RouteResume != nil && c.RouteResume() != nil {
+		c.ResetTransport()
+		return nil
+	}
 	udpConn, err := c.connect()
 	if err != nil {
-		//c.pauseManager.WaitActive()
-		//time.Sleep(time.Second)
 		return err
 	}
 	destination := netip.AddrPort(ep.(Endpoint))

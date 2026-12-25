@@ -172,3 +172,17 @@ Keep the embedded Wintun DLLs for all four architectures.
 
 Run the sing-wireguard test above, the fork tests and the DPI Switch
 routing checks on the new binary before changing the pinned commit.
+
+## Loss of the default route
+
+With TUN auto-detection enabled, the active listener signals route loss to
+WireGuard, health checks and dialers. Windows checks IPv6 if IPv4 has no
+default route. While offline, the receive loop waits for route recovery or
+bind cancellation. Outgoing UDP packets are discarded without buffering.
+Peer health is preserved and failed DNS and connection attempts skip their
+background retries. Local DNS and LAN destinations can still use local routes.
+The monitor wakes waiting binds on recovery and on listener teardown.
+
+The changes include vendored sing-tun and sing-wireguard code. When updating
+vendor, keep the monitor and bind patches and run the offline tests in
+component/dialer, dns, tunnel and github.com/metacubex/sing-wireguard.
